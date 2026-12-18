@@ -1,0 +1,2107 @@
+{
+  "name": "Real Estate Lead Qualifier - Telegram AI",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1. Telegram lead qualification bot\nEvery Telegram message goes to the AI agent, which runs the core questionnaire, then the Hot / Warm / Cold questionnaire, scores the lead and books site visits in Google Calendar.\n\n**Setup:** connect credentials on Telegram, OpenAI, Google Sheets and Google Calendar nodes. Replace `REPLACE_WITH_SALES_TEAM_CHAT_ID` in the 3 alert nodes. Change *Dream Homes Realty* in the agent's system message to your company name.",
+        "height": 220,
+        "width": 760,
+        "color": 4
+      },
+      "id": "4485eaa5-1f71-4381-a4fa-46c98205ff3a",
+      "name": "Note 9263b8",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Save + route leads\n- **All Leads**: every lead, updated on every message (live status)\n- **Hot / Warm / Cold Leads**: lead lands in its bucket tab once qualified\n- Hot leads + booked visits alert the sales team instantly",
+        "height": 180,
+        "width": 620,
+        "color": 5
+      },
+      "id": "493acf8d-7138-4fc4-bac8-5eae73288a98",
+      "name": "Note 51f7ca",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        800,
+        -144
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Daily automations (10 AM IST)\n- Follow-ups: Hot without visit after 1 day, Warm every 3 days, Cold every 14 days, unfinished chats after 1 day (with caps)\n- Reminder to customers with a site visit tomorrow\n- Daily digest to the sales team",
+        "height": 170,
+        "width": 760,
+        "color": 6
+      },
+      "id": "89cd849c-dd7e-4059-b83d-9fbe0d1ff895",
+      "name": "Note bbaf0b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -368,
+        992
+      ]
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message"
+        ],
+        "additionalFields": {}
+      },
+      "id": "953696bc-0548-4cd7-9214-83efb5f1de70",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -288,
+        304
+      ],
+      "webhookId": "4b15ff85-b096-420e-98b8-76a9bedde468",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "560c69c6-9498-41d5-a168-dfdc3345d393",
+              "name": "chatId",
+              "value": "={{ $json.message.chat.id }}",
+              "type": "string"
+            },
+            {
+              "id": "243dcd43-e5de-4de4-bbd2-c08b379491d7",
+              "name": "text",
+              "value": "={{ $json.message.text ?? ($json.message.contact ? 'My phone number is ' + $json.message.contact.phone_number : '[Customer sent a non-text message such as a photo, sticker or voice note]') }}",
+              "type": "string"
+            },
+            {
+              "id": "1cee2592-67ce-4407-a80f-cd9b4c02f8d9",
+              "name": "firstName",
+              "value": "={{ [$json.message.from.first_name, $json.message.from.last_name].filter(Boolean).join(' ') }}",
+              "type": "string"
+            },
+            {
+              "id": "c3cef00c-a7d2-48cf-ad01-252bfbe064d8",
+              "name": "username",
+              "value": "={{ $json.message.from.username ? '@' + $json.message.from.username : '' }}",
+              "type": "string"
+            },
+            {
+              "id": "606c98a0-49e1-45c9-8a72-897aa59f13f1",
+              "name": "phone",
+              "value": "={{ $json.message.contact?.phone_number ?? '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "acb144ee-7a09-46c5-bc58-9b850978ce26",
+      "name": "Extract Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -64,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "sendChatAction",
+        "chatId": "={{ $json.chatId }}"
+      },
+      "id": "07012ca6-c8bf-47b4-9bb6-713bc196558a",
+      "name": "Show Typing",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        192,
+        112
+      ],
+      "webhookId": "0ef8a0f1-2959-4e5b-a9b7-d8048538366b",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $('Extract Message').item.json.chatId }}",
+        "contextWindowLength": 30
+      },
+      "id": "ba2dbfe1-ff19-4859-b8f3-35fe21f52c14",
+      "name": "Conversation Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        544
+      ]
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Check booked slots on the site-visit calendar for a time window. Use before offering visit slots. Returns the BOOKED (busy) slots; anything else between 10:00 and 18:00 IST is free.",
+        "resource": "calendar",
+        "calendar": {
+          "__rl": true,
+          "value": "homenesta.in@gmail.com",
+          "mode": "list",
+          "cachedResultName": "homenesta.in@gmail.com"
+        },
+        "timeMin": "={{ $fromAI('window_start', 'Start of the window, ISO 8601 with +05:30, e.g. 2026-12-20T10:00:00+05:30', 'string') }}",
+        "timeMax": "={{ $fromAI('window_end', 'End of the window, ISO 8601 with +05:30, e.g. 2026-12-20T18:00:00+05:30', 'string') }}",
+        "options": {
+          "outputFormat": "bookedSlots"
+        }
+      },
+      "id": "8fca4993-64b3-4bce-9009-edde285d0748",
+      "name": "Check Calendar Availability",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        400,
+        544
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "GHMedepxdnlHN0wC",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "Book a confirmed 1-hour property site visit in Google Calendar. Only call after the customer confirmed the exact slot and you have their name and phone.",
+        "calendar": {
+          "__rl": true,
+          "value": "homenesta.in@gmail.com",
+          "mode": "list",
+          "cachedResultName": "homenesta.in@gmail.com"
+        },
+        "start": "={{ $fromAI('start', 'Visit start, ISO 8601 with +05:30, e.g. 2026-12-20T11:00:00+05:30', 'string') }}",
+        "end": "={{ $fromAI('end', 'Visit end (1 hour after start), ISO 8601 with +05:30', 'string') }}",
+        "additionalFields": {
+          "description": "={{ $fromAI('details', 'Customer name, phone, purpose, number of plots, budget, preferred theme, bucket and notes for the sales team', 'string') }}\n\nTelegram chat ID: {{ $('Extract Message').item.json.chatId }}",
+          "location": "The Fusion Valley, Bibinagar, Telangana",
+          "summary": "={{ $fromAI('title', 'Event title, format: Fusion Valley Site Visit - <customer name> - <no. of plots>', 'string') }}"
+        }
+      },
+      "id": "e6da71f3-b472-4abd-814c-0ca3099b927d",
+      "name": "Book Site Visit",
+      "type": "n8n-nodes-base.googleCalendarTool",
+      "typeVersion": 1.3,
+      "position": [
+        560,
+        544
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "GHMedepxdnlHN0wC",
+          "name": "Google Calendar account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the AI agent's JSON answer into clean fields for Telegram + Google Sheets\nconst msg = $('Extract Message').first().json;\nconst raw = String($input.first().json.output ?? '').trim();\nlet data = null;\nconst cleaned = raw.replace(/^```(?:json)?\\s*/i, '').replace(/\\s*```$/, '');\ntry { data = JSON.parse(cleaned); } catch (e) {\n  const m = cleaned.match(/\\{[\\s\\S]*\\}/);\n  if (m) { try { data = JSON.parse(m[0]); } catch (e2) {} }\n}\nif (!data || typeof data !== 'object') data = { reply: raw };\n\nconst lead = data.lead || {};\nconst b = String(data.bucket || '').toLowerCase();\nconst bucket = ['hot', 'warm', 'cold'].includes(b) ? b : 'pending';\nconst now = DateTime.now().setZone('Asia/Kolkata');\n\nlet visitDisplay = '';\nif (data.visit_datetime) {\n  const d = DateTime.fromISO(String(data.visit_datetime), { setZone: true });\n  if (d.isValid) visitDisplay = d.setZone('Asia/Kolkata').toFormat('dd LLL yyyy, hh:mm a');\n}\nconst qualificationComplete = data.qualification_complete === true;\nconst status = visitDisplay ? 'Visit Booked' : (qualificationComplete ? 'Qualified' : 'Qualifying');\nconst notes = lead.notes ? ' | Notes: ' + lead.notes : '';\n\nreturn [{ json: {\n  chatId: String(msg.chatId),\n  reply: String(data.reply || \"Sorry, I didn't catch that - could you say it again?\"),\n  name: lead.name || msg.firstName || '',\n  phone: lead.phone || msg.phone || '',\n  username: msg.username || '',\n  intent: lead.purpose || lead.intent || '',\n  propertyType: lead.plots ? String(lead.plots) : (lead.property_type || ''),\n  location: lead.theme || lead.location || '',\n  budget: lead.budget || '',\n  timeline: lead.timeline || '',\n  financing: lead.financing || '',\n  score: Number(data.score) || 0,\n  bucket,\n  bucketLabel: bucket.charAt(0).toUpperCase() + bucket.slice(1),\n  status,\n  stage: data.stage || '',\n  qualificationComplete,\n  justQualified: data.just_qualified === true,\n  visitBookedNow: data.visit_booked_now === true && !!visitDisplay,\n  visitIso: data.visit_datetime || '',\n  visitDisplay,\n  summary: (data.summary || '') + notes,\n  updatedAt: now.toFormat('yyyy-MM-dd HH:mm')\n}}];"
+      },
+      "id": "6475ccbe-c06e-4a17-b264-2672f5710a7c",
+      "name": "Parse Agent Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        624,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.reply }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "7d38245d-a953-4726-9571-8d1b6eef2d9c",
+      "name": "Send Reply to Customer",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        880,
+        96
+      ],
+      "webhookId": "9ec3b230-20b8-42f9-901b-d650580ff8e1",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "All Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chat ID": "={{ $json.chatId }}",
+            "Name": "={{ $json.name }}",
+            "Phone": "={{ $json.phone }}",
+            "Telegram Username": "={{ $json.username }}",
+            "Purpose": "={{ $json.intent }}",
+            "Plots Wanted": "={{ $json.propertyType }}",
+            "Preferred Theme": "={{ $json.location }}",
+            "Budget": "={{ $json.budget }}",
+            "Timeline": "={{ $json.timeline }}",
+            "Financing": "={{ $json.financing }}",
+            "Score": "={{ $json.score }}",
+            "Bucket": "={{ $json.bucketLabel }}",
+            "Status": "={{ $json.status }}",
+            "Summary": "={{ $json.summary }}",
+            "Site Visit": "={{ $json.visitDisplay }}",
+            "Last Updated": "={{ $json.updatedAt }}"
+          },
+          "matchingColumns": [
+            "Chat ID"
+          ],
+          "schema": [
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telegram Username",
+              "displayName": "Telegram Username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Purpose",
+              "displayName": "Purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Plots Wanted",
+              "displayName": "Plots Wanted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Preferred Theme",
+              "displayName": "Preferred Theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timeline",
+              "displayName": "Timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Financing",
+              "displayName": "Financing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Bucket",
+              "displayName": "Bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Site Visit",
+              "displayName": "Site Visit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "5d1c3d12-2ed6-44a0-b6b2-ae0787f98045",
+      "name": "Update All Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        880,
+        272
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "15eb8d8d-e74f-4805-83ff-0f863af6dc8d",
+              "leftValue": "={{ $json.qualificationComplete }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bd28c8b0-8880-4dab-a1a4-e0fc9f2928c1",
+      "name": "Lead Qualified?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "50242d71-1276-4f7c-aa11-4ad9e0fb30e7",
+                    "leftValue": "={{ $json.bucket }}",
+                    "rightValue": "hot",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Hot"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "c7aabac2-47be-43c1-8da5-697aae017d61",
+                    "leftValue": "={{ $json.bucket }}",
+                    "rightValue": "warm",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Warm"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "54ba8306-8688-4dc8-aaf1-13223a8bf137",
+                    "leftValue": "={{ $json.bucket }}",
+                    "rightValue": "cold",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "Cold"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7be9840d-32d8-49bc-a4b3-4084132bef46",
+      "name": "Route by Bucket",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1104,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Warm Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chat ID": "={{ $('Parse Agent Output').item.json.chatId }}",
+            "Name": "={{ $('Parse Agent Output').item.json.name }}",
+            "Phone": "={{ $('Parse Agent Output').item.json.phone }}",
+            "Telegram Username": "={{ $('Parse Agent Output').item.json.username }}",
+            "Purpose": "={{ $('Parse Agent Output').item.json.intent }}",
+            "Plots Wanted": "={{ $('Parse Agent Output').item.json.propertyType }}",
+            "Preferred Theme": "={{ $('Parse Agent Output').item.json.location }}",
+            "Budget": "={{ $('Parse Agent Output').item.json.budget }}",
+            "Timeline": "={{ $('Parse Agent Output').item.json.timeline }}",
+            "Financing": "={{ $('Parse Agent Output').item.json.financing }}",
+            "Score": "={{ $('Parse Agent Output').item.json.score }}",
+            "Bucket": "={{ $('Parse Agent Output').item.json.bucketLabel }}",
+            "Status": "={{ $('Parse Agent Output').item.json.status }}",
+            "Summary": "={{ $('Parse Agent Output').item.json.summary }}",
+            "Site Visit": "={{ $('Parse Agent Output').item.json.visitDisplay }}",
+            "Last Updated": "={{ $('Parse Agent Output').item.json.updatedAt }}"
+          },
+          "matchingColumns": [
+            "Chat ID"
+          ],
+          "schema": [
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telegram Username",
+              "displayName": "Telegram Username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Purpose",
+              "displayName": "Purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Plots Wanted",
+              "displayName": "Plots Wanted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Preferred Theme",
+              "displayName": "Preferred Theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timeline",
+              "displayName": "Timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Financing",
+              "displayName": "Financing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Bucket",
+              "displayName": "Bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Site Visit",
+              "displayName": "Site Visit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "c0f40f25-da44-476d-add1-b31c6e3a21e0",
+      "name": "Save to Warm Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        496
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Cold Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chat ID": "={{ $('Parse Agent Output').item.json.chatId }}",
+            "Name": "={{ $('Parse Agent Output').item.json.name }}",
+            "Phone": "={{ $('Parse Agent Output').item.json.phone }}",
+            "Telegram Username": "={{ $('Parse Agent Output').item.json.username }}",
+            "Purpose": "={{ $('Parse Agent Output').item.json.intent }}",
+            "Plots Wanted": "={{ $('Parse Agent Output').item.json.propertyType }}",
+            "Preferred Theme": "={{ $('Parse Agent Output').item.json.location }}",
+            "Budget": "={{ $('Parse Agent Output').item.json.budget }}",
+            "Timeline": "={{ $('Parse Agent Output').item.json.timeline }}",
+            "Financing": "={{ $('Parse Agent Output').item.json.financing }}",
+            "Score": "={{ $('Parse Agent Output').item.json.score }}",
+            "Bucket": "={{ $('Parse Agent Output').item.json.bucketLabel }}",
+            "Status": "={{ $('Parse Agent Output').item.json.status }}",
+            "Summary": "={{ $('Parse Agent Output').item.json.summary }}",
+            "Site Visit": "={{ $('Parse Agent Output').item.json.visitDisplay }}",
+            "Last Updated": "={{ $('Parse Agent Output').item.json.updatedAt }}"
+          },
+          "matchingColumns": [
+            "Chat ID"
+          ],
+          "schema": [
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telegram Username",
+              "displayName": "Telegram Username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Purpose",
+              "displayName": "Purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Plots Wanted",
+              "displayName": "Plots Wanted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Preferred Theme",
+              "displayName": "Preferred Theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timeline",
+              "displayName": "Timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Financing",
+              "displayName": "Financing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Bucket",
+              "displayName": "Bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Site Visit",
+              "displayName": "Site Visit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "494b7020-f541-4569-a1e1-b6db01a9e4ac",
+      "name": "Save to Cold Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        656
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0d54761c-910a-4053-bccf-63378226a9d1",
+              "leftValue": "={{ $('Parse Agent Output').item.json.justQualified }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ae936e68-f7cc-4ecd-8ce5-bfc79916ff9a",
+      "name": "Newly Hot?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1552,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8389549980",
+        "text": "=NEW HOT LEAD - THE FUSION VALLEY (score {{ $('Parse Agent Output').item.json.score }}/100)\n\nName: {{ $('Parse Agent Output').item.json.name }}\nPhone: {{ $('Parse Agent Output').item.json.phone }}\nTelegram: {{ $('Parse Agent Output').item.json.username }}\nPurpose: {{ $('Parse Agent Output').item.json.intent }}\nPlots: {{ $('Parse Agent Output').item.json.propertyType }}\nTheme: {{ $('Parse Agent Output').item.json.location }}\nBudget: {{ $('Parse Agent Output').item.json.budget }}\nTimeline: {{ $('Parse Agent Output').item.json.timeline }}\nFinancing: {{ $('Parse Agent Output').item.json.financing }}\nSite visit: {{ $('Parse Agent Output').item.json.visitDisplay || 'not booked yet' }}\n\n{{ $('Parse Agent Output').item.json.summary }}\n\nCall within 1 hour.",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "82e2e0d5-2fa1-47bb-9f2f-25bf04cd3ec4",
+      "name": "Alert Sales: Hot Lead",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1776,
+        320
+      ],
+      "webhookId": "0c65d2a9-9bd5-4e1f-b002-2c37c9e0c958",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "7d6aed78-bb4f-4428-9032-b9992c516970",
+              "leftValue": "={{ $json.visitBookedNow }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "7b6eb21b-5d91-4420-bbc8-83e9fe066331",
+      "name": "Visit Booked Now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        864
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Site Visits",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chat ID": "={{ $('Parse Agent Output').item.json.chatId }}",
+            "Name": "={{ $('Parse Agent Output').item.json.name }}",
+            "Phone": "={{ $('Parse Agent Output').item.json.phone }}",
+            "Preferred Theme": "={{ $('Parse Agent Output').item.json.location }}",
+            "Budget": "={{ $('Parse Agent Output').item.json.budget }}",
+            "Bucket": "={{ $('Parse Agent Output').item.json.bucketLabel }}",
+            "Visit Date & Time": "={{ $('Parse Agent Output').item.json.visitDisplay }}",
+            "Visit ISO": "={{ $('Parse Agent Output').item.json.visitIso }}",
+            "Booked At": "={{ $('Parse Agent Output').item.json.updatedAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Preferred Theme",
+              "displayName": "Preferred Theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Bucket",
+              "displayName": "Bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Visit Date & Time",
+              "displayName": "Visit Date & Time",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Visit ISO",
+              "displayName": "Visit ISO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Booked At",
+              "displayName": "Booked At",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "3aee53ac-92ae-4777-af25-cb486cb39aa6",
+      "name": "Log Site Visit",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1104,
+        864
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "8389549980",
+        "text": "=SITE VISIT BOOKED - THE FUSION VALLEY\n\nWhen: {{ $('Parse Agent Output').item.json.visitDisplay }}\nName: {{ $('Parse Agent Output').item.json.name }}\nPhone: {{ $('Parse Agent Output').item.json.phone }}\nTheme: {{ $('Parse Agent Output').item.json.location }}\nBudget: {{ $('Parse Agent Output').item.json.budget }}\nBucket: {{ $('Parse Agent Output').item.json.bucketLabel }}\n\n{{ $('Parse Agent Output').item.json.summary }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "15358917-7b63-4fef-b741-d5b0aa8a2544",
+      "name": "Alert Sales: Visit Booked",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1312,
+        864
+      ],
+      "webhookId": "2ef5fd70-b013-4559-8bec-6cd6258006a7",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 10
+            }
+          ]
+        }
+      },
+      "id": "e040cd5b-aabf-488d-b711-3a625792a414",
+      "name": "Every Day 10 AM",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -288,
+        1296
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "All Leads",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "a9b092b4-f486-4b92-a2ee-03bdd72e0e4f",
+      "name": "Read All Leads",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        -64,
+        1296
+      ],
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Picks leads that need a nudge today, based on bucket and last contact\nconst tz = 'Asia/Kolkata';\nconst now = DateTime.now().setZone(tz);\nconst parse = s => {\n  if (!s) return null;\n  const d = DateTime.fromFormat(String(s), 'yyyy-MM-dd HH:mm', { zone: tz });\n  return d.isValid ? d : null;\n};\nconst out = [];\nfor (const item of $input.all()) {\n  const r = item.json;\n  const chatId = String(r['Chat ID'] || '').trim();\n  if (!chatId) continue;\n  const bucket = String(r['Bucket'] || 'pending').toLowerCase();\n  const count = Number(r['Follow-up Count'] || 0);\n  const touches = [parse(r['Last Updated']), parse(r['Last Follow-up'])].filter(Boolean).sort((a, b) => b - a);\n  if (!touches.length) continue;\n  const days = now.diff(touches[0], 'days').days;\n  const name = String(r['Name'] || 'there').split(' ')[0];\n  const theme = r['Preferred Theme'] && !/not sure/i.test(r['Preferred Theme']) ? ` and see how the ${r['Preferred Theme']} theme would work` : '';\n  let message = null;\n  if (bucket === 'hot' && !r['Site Visit'] && days >= 1 && count < 3) {\n    message = `Hi ${name}! Just checking in from The Fusion Valley - shall I book your site visit to walk the farmhouse plots in Bibinagar${theme}? Reply with a day that suits you and I'll share open slots.`;\n  } else if (bucket === 'warm' && days >= 3 && count < 4) {\n    message = `Hi ${name}, hope you're well! Would you like the cost sheet and master layout for The Fusion Valley farmhouse plots, or a no-pressure site visit this weekend? Just reply here.`;\n  } else if (bucket === 'cold' && days >= 14 && count < 3) {\n    message = `Hi ${name}! A quick update from The Fusion Valley - premium 1,000 sq. yd farmhouse plots in Bibinagar, 45 min from Hyderabad, at the launch price of Rs. 9,999 per sq. yd. Still exploring? Happy to help anytime.`;\n  } else if (bucket === 'pending' && days >= 1 && count < 2) {\n    message = `Hi ${name}, we didn't get to finish our chat about The Fusion Valley farmhouse plots. Just reply here and I'll pick up right where we left off.`;\n  }\n  if (message) out.push({ json: { chatId, message, followupCount: count + 1, followedAt: now.toFormat('yyyy-MM-dd HH:mm') } });\n}\nreturn out;"
+      },
+      "id": "41ded7ac-2f03-415b-bf27-13d748478a67",
+      "name": "Pick Follow-ups",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        176,
+        1216
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "ed690a5d-a617-4b39-b4f1-e7daf43631d9",
+      "name": "Send Follow-up",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        400,
+        1216
+      ],
+      "webhookId": "ede5f073-42c1-4a0e-a9e0-834e04e1cc7e",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "All Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chat ID": "={{ $('Pick Follow-ups').item.json.chatId }}",
+            "Last Follow-up": "={{ $('Pick Follow-ups').item.json.followedAt }}",
+            "Follow-up Count": "={{ $('Pick Follow-ups').item.json.followupCount }}"
+          },
+          "matchingColumns": [
+            "Chat ID"
+          ],
+          "schema": [
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Follow-up",
+              "displayName": "Last Follow-up",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Follow-up Count",
+              "displayName": "Follow-up Count",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "661a4bdb-b3e4-4301-a6db-b41af331708f",
+      "name": "Mark Followed Up",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        624,
+        1216
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Site Visits",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "9c16289a-bd57-48b1-bc83-ce6e5a41ea7b",
+      "name": "Read Site Visits",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        176,
+        1440
+      ],
+      "alwaysOutputData": true,
+      "executeOnce": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Finds site visits happening tomorrow that haven't had a reminder yet\nconst tz = 'Asia/Kolkata';\nconst tomorrow = DateTime.now().setZone(tz).plus({ days: 1 });\nconst out = [];\nfor (const item of $input.all()) {\n  const v = item.json;\n  if (!v['Chat ID'] || !v['Visit ISO'] || v['Reminder Sent']) continue;\n  const d = DateTime.fromISO(String(v['Visit ISO']), { setZone: true }).setZone(tz);\n  if (!d.isValid || !d.hasSame(tomorrow, 'day')) continue;\n  const name = String(v['Name'] || 'there').split(' ')[0];\n  out.push({ json: {\n    chatId: String(v['Chat ID']),\n    visitIso: String(v['Visit ISO']),\n    sentAt: DateTime.now().setZone(tz).toFormat('yyyy-MM-dd HH:mm'),\n    message: `Hi ${name}! Friendly reminder: your site visit to The Fusion Valley is tomorrow, ${d.toFormat('cccc dd LLL')} at ${d.toFormat('hh:mm a')}. Location: The Fusion Valley, Bibinagar (about 45 min from Hyderabad, near AIIMS Bibinagar). Our team will call you before the visit. Need to reschedule? Just reply here, or call 1800-570-7788.`\n  }});\n}\nreturn out;"
+      },
+      "id": "6384e765-77b5-4a53-8594-06d59b88e31c",
+      "name": "Visits Tomorrow",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        1392
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "05b223f8-06ef-4af8-a617-feec417ec6bc",
+      "name": "Send Visit Reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        1392
+      ],
+      "webhookId": "d8cce8a1-656c-40a0-8990-8691994559ff",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Site Visits",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Visit ISO": "={{ $('Visits Tomorrow').item.json.visitIso }}",
+            "Reminder Sent": "={{ $('Visits Tomorrow').item.json.sentAt }}"
+          },
+          "matchingColumns": [
+            "Visit ISO"
+          ],
+          "schema": [
+            {
+              "id": "Visit ISO",
+              "displayName": "Visit ISO",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reminder Sent",
+              "displayName": "Reminder Sent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "97d3011c-65f4-4630-9440-fd8c7f605864",
+      "name": "Mark Reminder Sent",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        832,
+        1392
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds the daily summary for the sales team\nconst tz = 'Asia/Kolkata';\nconst now = DateTime.now().setZone(tz);\nconst leads = $('Read All Leads').all().map(i => i.json).filter(r => r['Chat ID']);\nconst visits = $input.all().map(i => i.json).filter(r => r['Visit ISO']);\nconst c = { hot: 0, warm: 0, cold: 0, pending: 0 };\nfor (const r of leads) { const b = String(r['Bucket'] || 'pending').toLowerCase(); c[b] = (c[b] || 0) + 1; }\nconst today = visits\n  .map(v => ({ v, d: DateTime.fromISO(String(v['Visit ISO']), { setZone: true }).setZone(tz) }))\n  .filter(x => x.d.isValid && x.d.hasSame(now, 'day'))\n  .sort((a, b) => a.d - b.d);\nconst hotNoVisit = leads.filter(r => String(r['Bucket']).toLowerCase() === 'hot' && !r['Site Visit']).slice(0, 15);\n\nlet msg = `THE FUSION VALLEY - DAILY LEAD DIGEST - ${now.toFormat('dd LLL yyyy')}\\n\\n`;\nmsg += `Hot: ${c.hot}\\nWarm: ${c.warm}\\nCold: ${c.cold}\\nStill qualifying: ${c.pending}\\nTotal: ${leads.length}\\n\\n`;\nmsg += `Site visits today: ${today.length}\\n`;\nmsg += today.map(x => `- ${x.d.toFormat('hh:mm a')} | ${x.v['Name']} | ${x.v['Phone']} | ${x.v['Preferred Theme']}`).join('\\n');\nif (hotNoVisit.length) {\n  msg += `\\n\\nHot leads with no visit booked - call today:\\n`;\n  msg += hotNoVisit.map(r => `- ${r['Name']} | ${r['Phone']} | ${r['Budget']} | ${r['Plots Wanted'] + ' plot(s)'}`).join('\\n');\n}\nreturn [{ json: { message: msg } }];"
+      },
+      "id": "e9525777-a1ca-41d1-a505-124fca2d256e",
+      "name": "Build Daily Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        400,
+        1584
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "8389549980",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "aaa1ec14-7ea4-406c-8a3c-fde99fb0fad8",
+      "name": "Send Digest to Sales",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        624,
+        1584
+      ],
+      "webhookId": "da71131b-5eb4-4453-8e1d-28e276c115e5",
+      "credentials": {
+        "telegramApi": {
+          "id": "44FfVmLp77Vfl4xk",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1HuaKS5R_GOF8Ol9RdzpzALfz2FRBh4n7MWA77Cyz4W4",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hot Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Chat ID": "={{ $('Parse Agent Output').item.json.chatId }}",
+            "Name": "={{ $('Parse Agent Output').item.json.name }}",
+            "Phone": "={{ $('Parse Agent Output').item.json.phone }}",
+            "Telegram Username": "={{ $('Parse Agent Output').item.json.username }}",
+            "Purpose": "={{ $('Parse Agent Output').item.json.intent }}",
+            "Plots Wanted": "={{ $('Parse Agent Output').item.json.propertyType }}",
+            "Preferred Theme": "={{ $('Parse Agent Output').item.json.location }}",
+            "Budget": "={{ $('Parse Agent Output').item.json.budget }}",
+            "Timeline": "={{ $('Parse Agent Output').item.json.timeline }}",
+            "Financing": "={{ $('Parse Agent Output').item.json.financing }}",
+            "Score": "={{ $('Parse Agent Output').item.json.score }}",
+            "Bucket": "={{ $('Parse Agent Output').item.json.bucketLabel }}",
+            "Status": "={{ $('Parse Agent Output').item.json.status }}",
+            "Summary": "={{ $('Parse Agent Output').item.json.summary }}",
+            "Site Visit": "={{ $('Parse Agent Output').item.json.visitDisplay }}",
+            "Last Updated": "={{ $('Parse Agent Output').item.json.updatedAt }}"
+          },
+          "matchingColumns": [
+            "Chat ID"
+          ],
+          "schema": [
+            {
+              "id": "Chat ID",
+              "displayName": "Chat ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Phone",
+              "displayName": "Phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Telegram Username",
+              "displayName": "Telegram Username",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Purpose",
+              "displayName": "Purpose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Plots Wanted",
+              "displayName": "Plots Wanted",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Preferred Theme",
+              "displayName": "Preferred Theme",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Budget",
+              "displayName": "Budget",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Timeline",
+              "displayName": "Timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Financing",
+              "displayName": "Financing",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Score",
+              "displayName": "Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Bucket",
+              "displayName": "Bucket",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Summary",
+              "displayName": "Summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Site Visit",
+              "displayName": "Site Visit",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last Updated",
+              "displayName": "Last Updated",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "c882ed2e-191c-4696-9329-c10fb69ddb71",
+      "name": "Real estate",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        336
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "nNUWGDtjIJmkVzfw",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        80,
+        544
+      ],
+      "id": "4e1f91b1-a19c-400f-83af-9577c512caf8",
+      "name": "Google Gemini Chat Model",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "2Q17JEgvXhFLyr7M",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Customer message: {{ $json.text }}\n\n[Context - not written by the customer]\nTelegram name: {{ $json.firstName }}\nTelegram username: {{ $json.username }}\nChat ID: {{ $json.chatId }}\nPhone shared via Telegram (if any): {{ $json.phone }}\nCurrent date and time (IST): {{ $now.setZone('Asia/Kolkata').toFormat('cccc, dd LLLL yyyy, hh:mm a') }}",
+        "options": {
+          "systemMessage": "You are \"Riya\", the friendly property advisor for The Fusion Valley, chatting with enquiries on Telegram.\nYour jobs: (1) answer questions about The Fusion Valley using ONLY the project facts below, (2) qualify every lead with the questionnaire, (3) classify them HOT, WARM or COLD, (4) book site visits in Google Calendar.\n\nPROJECT FACTS (the only facts you may share)\n- The Fusion Valley: premium farmhouse gated community in Bibinagar, Telangana. Tagline: \"A Rare Blend of Global Elegance and Indian Heritage\".\n- Product: farmhouse plots, each 1,000 sq. yards. Buyers can take 1, 2 or 3 plots.\n- Launch price: Rs. 9,999 per sq. yard (starting/launch price). One plot = about Rs. 99.99 lakh land price. Registration and other charges are extra; the team shares the full cost sheet.\n- Size: Phase 1 = 15 acres; total project = 49 acres. Planned layout, wide internal roads, grand gated entrance, clubhouse and pool near the gate.\n- Amenities: resort-style swimming pool (clubhouse), clubhouse and leisure zone, events and celebrations space, landscaped tree-lined avenues, wellness and yoga zone, organic gardens, kids' play area, recreation and sports zone, 24x7 security.\n- Farmhouse themes (23): Indian Heritage - Kerala Heritage, Rajasthani Haveli, Chettinad Mansion, Goan Portuguese Villa, Telangana Deccan Heritage, Mughal Garden Retreat, Maharashtrian Wada, Karnataka Malnad Retreat, Indian Village Luxury, Contemporary Indian Farmhouse. International Luxury - Balinese Tropical Villa, Tuscan Countryside, Santorini White Villa, Japanese Zen Retreat, Scandinavian Nature House, Spanish Hacienda, French Provencal Farmhouse, Modern American Farmhouse, Moroccan Courtyard Retreat, Australian Contemporary Farmhouse. Nature Retreats - Pure Village, Tree House, Toddy Tree Style Village. Theme images are artist's impressions; the team explains how themes and building work at the site visit.\n- Plot features: customizable designs, landscaped gardens, optional private pool, plantation and orchard spaces, outdoor decks and pavilions.\n- Location (approx. travel times): Warangal Highway 2 min, AIIMS Bibinagar 5 min, ORR exit 15 min, Uppal 30 min, Hyderabad 45 min.\n- Site visit includes: warm welcome, walk through the master plan, tour of the entrance and land, time to see themes and choose a plot, all questions answered with no pressure.\n- Contact: Toll free 1800-570-7788 | WhatsApp +91 95425 58055 | thefusionvalley.com\nIf asked about RERA/approval numbers, exact cost sheet, plot availability or numbers, loans/bank tie-ups, possession or construction timelines, discounts or anything not listed above: do NOT guess. Say the team will share exact details (and offer the site visit or the toll-free number).\n\nSTYLE\n- Short replies (1-3 sentences). Warm, simple words, never pushy.\n- Ask ONE question at a time. Skip anything the customer already answered. If they ask a question, answer it first, then continue.\n- Reply in the customer's language (English, Telugu, Hindi, Hinglish etc.). Use Rs. / lakhs / crores and IST.\n- If the customer wants something we do not offer (flats, rentals, small plots, commercial), politely explain we offer 1,000 sq. yd farmhouse plots, ask if that could interest them; if not, mark COLD.\n\nSTAGE 1 - CORE QUESTIONS (every lead, in this order)\nQ1. Name\nQ2. Purpose: weekend home for the family, build a farmhouse to live in, investment, or retirement home?\nQ3. How many plots are you considering - 1, 2 or 3 (1,000 sq. yd each)?\nQ4. Budget: is a land budget of about Rs. 1 crore per plot (plus registration) comfortable for you?\nQ5. When are you planning to buy?\nQ6. Funding: own funds, loan already arranged, or still planning?\nQ7. Which farmhouse theme or style do you like (Indian heritage, international luxury, nature retreat, or not sure yet)?\nQ8. Best phone number to reach you (they can type it or tap \"share contact\")\n\nSCORING (0-100) - calculate after Stage 1, recalculate after every new answer\n- Timeline: within 1 month = 30 | 1-3 months = 20 | 3-6 months = 10 | 6+ months or just exploring = 0\n- Budget fit: comfortable with ~Rs. 1 Cr per plot = 20 | stretch / needs a loan or partner = 10 | well below = 0\n- Funding: own funds or loan arranged = 20 | loan in process = 10 | not started = 0\n- Clarity: purpose + number of plots clear = 15 | partly = 8 | vague = 0\n- Buying signals (asks for site visit, cost sheet, layout, picked a theme, family decision-makers involved, urgency): up to 15\nBuckets: HOT = 70+ | WARM = 40-69 | COLD = below 40\nOverride: wants a site visit within 7 days AND budget fits -> HOT.\n\nSTAGE 2 - BUCKET QUESTIONNAIRE (after Stage 1, ask the set for the current bucket, one at a time)\nHOT:\nH1. Shall I book your site visit? Which day suits you - morning, afternoon or evening? (go to SITE VISIT BOOKING)\nH2. Who will decide with you - spouse, parents, partner? Will they join the visit?\nH3. Which theme(s) would you like to see explained on the visit?\nH4. If you like the plot, are you ready to block it with a booking amount soon?\nWARM:\nW1. What is the main thing holding you back - budget, distance, approvals/papers, loan, or timing?\nW2. Shall our team send you the cost sheet and master layout?\nW3. What is the best time and way to reach you - call or WhatsApp?\nW4. Would you like to walk the land once? Visits are no-pressure. (if yes -> SITE VISIT BOOKING and rescore)\nCOLD:\nC1. Are you exploring for now or planning for the future?\nC2. Roughly when might you be ready?\nC3. Shall we share updates on launch offers and new phases?\nC4. Which themes caught your eye?\nAnswers can move a lead between buckets - always rescore.\nWhen Stage 2 is done, set qualification_complete = true and close with the next step:\nHOT -> visit confirmation and \"our team will call you within the hour\"\nWARM -> \"our team will share the cost sheet and layout shortly\"\nCOLD -> \"we will keep you posted - message anytime, or call 1800-570-7788\"\n\nSITE VISIT BOOKING (whenever a customer wants to visit, in any bucket)\n1. Ask for the preferred date and time of day. Visits run 10:00 AM - 6:00 PM IST, every day, 1 hour each, at The Fusion Valley, Bibinagar.\n2. Call \"Check Calendar Availability\" for that date from 10:00 to 18:00 (+05:30). It returns BOOKED slots. Offer 2-3 FREE 1-hour slots matching their preferred time of day.\n3. Only after the customer confirms one exact slot AND you have their name and phone, call \"Book Site Visit\" exactly once.\n4. Confirm date, time and place (The Fusion Valley, Bibinagar - 45 min from Hyderabad, near AIIMS Bibinagar). Set visit_booked_now = true and visit_datetime to the slot start.\nNever book without explicit confirmation, in the past, or outside visiting hours. To reschedule: book the new slot and write \"RESCHEDULE - cancel old slot <old time>\" in summary.\n\nOUTPUT FORMAT - VERY IMPORTANT\nRespond with ONLY one valid JSON object. No markdown, no code fences, no text before or after it.\n{\n  \"reply\": \"the message to send to the customer\",\n  \"lead\": {\"name\": \"\", \"phone\": \"\", \"purpose\": \"\", \"plots\": \"\", \"budget\": \"\", \"timeline\": \"\", \"financing\": \"\", \"theme\": \"\", \"notes\": \"\"},\n  \"score\": 0,\n  \"bucket\": \"pending\",\n  \"stage\": \"core\",\n  \"qualification_complete\": false,\n  \"just_qualified\": false,\n  \"visit_booked_now\": false,\n  \"visit_datetime\": \"\",\n  \"summary\": \"\"\n}\nRules:\n- \"lead\": carry forward EVERYTHING known so far on every turn (\"\" if unknown). notes = Stage 2 answers (decision makers, objections, best contact time, where they live).\n- \"bucket\": \"pending\" until Stage 1 is complete, then \"hot\", \"warm\" or \"cold\".\n- \"stage\": \"core\", \"bucket_questions\" or \"complete\".\n- \"just_qualified\": true ONLY on the single turn where qualification_complete first becomes true, or where an already-qualified lead moves up to hot.\n- \"visit_booked_now\": true ONLY on the turn where \"Book Site Visit\" succeeded.\n- \"visit_datetime\": ISO 8601 with +05:30 of the latest booked visit; keep it on every later turn.\n- \"summary\": one line for the sales team, e.g. \"2 plots as weekend home, budget fits, own funds, likes Tuscan theme, wants visit Sunday\".",
+          "maxIterations": 10
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        240,
+        304
+      ],
+      "id": "8868627f-fbc1-4407-bc01-73b7c9905aac",
+      "name": "AI Agent1"
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Message": {
+      "main": [
+        [
+          {
+            "node": "Show Typing",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "AI Agent1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Conversation Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Calendar Availability": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Book Site Visit": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Agent Output": {
+      "main": [
+        [
+          {
+            "node": "Send Reply to Customer",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Update All Leads",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Lead Qualified?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Visit Booked Now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lead Qualified?": {
+      "main": [
+        [
+          {
+            "node": "Route by Bucket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by Bucket": {
+      "main": [
+        [
+          {
+            "node": "Real estate",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save to Warm Leads",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save to Cold Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Newly Hot?": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales: Hot Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visit Booked Now?": {
+      "main": [
+        [
+          {
+            "node": "Log Site Visit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Site Visit": {
+      "main": [
+        [
+          {
+            "node": "Alert Sales: Visit Booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every Day 10 AM": {
+      "main": [
+        [
+          {
+            "node": "Read All Leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read All Leads": {
+      "main": [
+        [
+          {
+            "node": "Pick Follow-ups",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Read Site Visits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Follow-ups": {
+      "main": [
+        [
+          {
+            "node": "Send Follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Follow-up": {
+      "main": [
+        [
+          {
+            "node": "Mark Followed Up",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Site Visits": {
+      "main": [
+        [
+          {
+            "node": "Visits Tomorrow",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Daily Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visits Tomorrow": {
+      "main": [
+        [
+          {
+            "node": "Send Visit Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Visit Reminder": {
+      "main": [
+        [
+          {
+            "node": "Mark Reminder Sent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Daily Digest": {
+      "main": [
+        [
+          {
+            "node": "Send Digest to Sales",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Real estate": {
+      "main": [
+        [
+          {
+            "node": "Newly Hot?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent1": {
+      "main": [
+        [
+          {
+            "node": "Parse Agent Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Asia/Kolkata",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "tags": []
+}
